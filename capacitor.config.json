@@ -1,15 +1,10 @@
+
 {
   "appId": "br.com.topazflow.app",
   "appName": "TopazFlow",
   "webDir": "www",
   "server": {
     "url": "https://topazflow-app.base44.app",
-    "cleartext": false,
-    "allowNavigation": [
-      "topazflow-app.base44.app"
-    ]
-  },
-  "android": {
-    "allowMixedContent": false
+    "cleartext": false
   }
 }
