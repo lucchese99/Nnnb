@@ -1,0 +1,18 @@
+{
+  "name": "topazflow-android",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Aplicativo Android TopazFlow conectado ao sistema web existente.",
+  "scripts": {
+    "sync:android": "cap sync android",
+    "open:android": "cap open android",
+    "add:android": "cap add android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.4.3",
+    "@capacitor/core": "^7.4.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.4.3"
+  }
+}
