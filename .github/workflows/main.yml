@@ -1,5 +1,5 @@
 
-name: TopazFlow - Android APK
+name: TopazFlow Android APK
 
 on:
   workflow_dispatch:
@@ -19,7 +19,7 @@ jobs:
       - name: Baixar projeto
         uses: actions/checkout@v4
 
-      - name: Configurar Node.js
+      - name: Configurar Node
         uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -30,49 +30,45 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Preparar arquivos web
+      - name: Preparar arquivos do aplicativo
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force www | Out-Null
 
-          if (!(Test-Path "www/index.html")) {
-            throw "Arquivo www/index.html não encontrado. Adicione os arquivos do aplicativo."
+          $files = @("index.html", "app.js", "style.css")
+
+          foreach ($file in $files) {
+            if (!(Test-Path $file)) {
+              throw "Arquivo obrigatório não encontrado: $file"
+            }
+
+            Copy-Item $file "www/$file" -Force
           }
 
       - name: Instalar dependências
         shell: pwsh
         run: |
           npm install
-          if ($LASTEXITCODE -ne 0) { throw "Falha no npm install" }
+          if ($LASTEXITCODE -ne 0) { throw "Erro no npm install" }
 
           npm install @capacitor/core@^7 @capacitor/cli@^7 @capacitor/android@^7
-          if ($LASTEXITCODE -ne 0) { throw "Falha ao instalar Capacitor" }
+          if ($LASTEXITCODE -ne 0) { throw "Erro ao instalar Capacitor" }
 
-      - name: Criar projeto Android
+      - name: Criar Android
         shell: pwsh
         run: |
-          if (Test-Path "android") {
-            Remove-Item "android" -Recurse -Force
-          }
-
           npx cap add android
-
-          $addExit = $LASTEXITCODE
-
-          if (!(Test-Path "android/gradlew.bat")) {
-            throw "O projeto Android não foi criado. Código: $addExit"
+          if (!(Test-Path "android/app/src/main")) {
+            throw "Projeto Android não foi criado"
           }
 
-          New-Item -ItemType Directory -Force `
-            "android/app/src/main/assets" | Out-Null
+          New-Item -ItemType Directory -Force "android/app/src/main/assets" | Out-Null
 
-      - name: Sincronizar Capacitor
+      - name: Sincronizar aplicativo
         shell: pwsh
         run: |
           npx cap sync android
-          if ($LASTEXITCODE -ne 0) {
-            throw "Falha na sincronização do Capacitor"
-          }
+          if ($LASTEXITCODE -ne 0) { throw "Erro na sincronização" }
 
       - name: Configurar Android SDK
         uses: android-actions/setup-android@v3
@@ -82,14 +78,12 @@ jobs:
             platforms;android-35
             build-tools;35.0.0
 
-      - name: Compilar aplicativo
+      - name: Gerar APK
         shell: pwsh
         run: |
           cd android
           .\gradlew.bat assembleDebug
-          if ($LASTEXITCODE -ne 0) {
-            throw "Falha ao compilar APK"
-          }
+          if ($LASTEXITCODE -ne 0) { throw "Erro ao gerar APK" }
 
       - name: Publicar APK
         uses: actions/upload-artifact@v4
