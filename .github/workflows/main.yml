@@ -1,5 +1,5 @@
 
-name: TopazFlow Android APK - Windows
+name: TopazFlow - Android APK
 
 on:
   workflow_dispatch:
@@ -30,6 +30,50 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      - name: Preparar arquivos web
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force www | Out-Null
+
+          if (!(Test-Path "www/index.html")) {
+            throw "Arquivo www/index.html não encontrado. Adicione os arquivos do aplicativo."
+          }
+
+      - name: Instalar dependências
+        shell: pwsh
+        run: |
+          npm install
+          if ($LASTEXITCODE -ne 0) { throw "Falha no npm install" }
+
+          npm install @capacitor/core@^7 @capacitor/cli@^7 @capacitor/android@^7
+          if ($LASTEXITCODE -ne 0) { throw "Falha ao instalar Capacitor" }
+
+      - name: Criar projeto Android
+        shell: pwsh
+        run: |
+          if (Test-Path "android") {
+            Remove-Item "android" -Recurse -Force
+          }
+
+          npx cap add android
+
+          $addExit = $LASTEXITCODE
+
+          if (!(Test-Path "android/gradlew.bat")) {
+            throw "O projeto Android não foi criado. Código: $addExit"
+          }
+
+          New-Item -ItemType Directory -Force `
+            "android/app/src/main/assets" | Out-Null
+
+      - name: Sincronizar Capacitor
+        shell: pwsh
+        run: |
+          npx cap sync android
+          if ($LASTEXITCODE -ne 0) {
+            throw "Falha na sincronização do Capacitor"
+          }
+
       - name: Configurar Android SDK
         uses: android-actions/setup-android@v3
         with:
@@ -38,32 +82,19 @@ jobs:
             platforms;android-35
             build-tools;35.0.0
 
-      - name: Instalar dependências
-        shell: pwsh
-        run: |
-          npm install
-          npm install @capacitor/android@^7
-
-      - name: Preparar Android
-        shell: pwsh
-        run: |
-          npx cap add android
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-          npx cap sync android
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - name: Compilar APK
+      - name: Compilar aplicativo
         shell: pwsh
         run: |
           cd android
           .\gradlew.bat assembleDebug
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($LASTEXITCODE -ne 0) {
+            throw "Falha ao compilar APK"
+          }
 
-      - name: Disponibilizar APK
+      - name: Publicar APK
         uses: actions/upload-artifact@v4
         with:
-          name: TopazFlow-Windows-APK
+          name: TopazFlow-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           
