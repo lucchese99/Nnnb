@@ -13,63 +13,73 @@ permissions:
 
 jobs:
   build:
+    name: Build TopazFlow
     runs-on: windows-latest
+    timeout-minutes: 45
 
     steps:
-      - name: Baixar projeto
+      # 1. Baixar projeto
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Configurar Node
+      # 2. Node.js
+      - name: Configurar Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
 
-      - name: Configurar Java
+      # 3. Java 21
+      - name: Configurar Java 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: '21'
 
-      - name: Preparar arquivos do aplicativo
+      # 4. Verificar arquivos
+      - name: Verificar estrutura
+        shell: pwsh
+        run: |
+          $required = @(
+            "package.json",
+            "capacitor.config.json",
+            "index.html",
+            "app.js",
+            "style.css"
+          )
+
+          foreach ($file in $required) {
+            if (!(Test-Path $file)) {
+              throw "Arquivo ausente: $file"
+            }
+          }
+
+          Write-Host "Estrutura do projeto validada."
+
+      # 5. Criar pasta web
+      - name: Preparar arquivos web
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force www | Out-Null
 
-          $files = @("index.html", "app.js", "style.css")
+          Copy-Item index.html www/index.html -Force
+          Copy-Item app.js www/app.js -Force
+          Copy-Item style.css www/style.css -Force
 
-          foreach ($file in $files) {
-            if (!(Test-Path $file)) {
-              throw "Arquivo obrigatório não encontrado: $file"
-            }
-
-            Copy-Item $file "www/$file" -Force
-          }
-
+      # 6. Instalar Capacitor
       - name: Instalar dependências
         shell: pwsh
         run: |
           npm install
-          if ($LASTEXITCODE -ne 0) { throw "Erro no npm install" }
-
-          npm install @capacitor/core@^7 @capacitor/cli@^7 @capacitor/android@^7
-          if ($LASTEXITCODE -ne 0) { throw "Erro ao instalar Capacitor" }
-
-      - name: Criar Android
-        shell: pwsh
-        run: |
-          npx cap add android
-          if (!(Test-Path "android/app/src/main")) {
-            throw "Projeto Android não foi criado"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Falha no npm install"
           }
 
-          New-Item -ItemType Directory -Force "android/app/src/main/assets" | Out-Null
+          npm install @capacitor/core@^7 @capacitor/cli@^7 @capacitor/android@^7
+          if ($LASTEXITCODE -ne 0) {
+            throw "Falha ao instalar Capacitor"
+          }
 
-      - name: Sincronizar aplicativo
-        shell: pwsh
-        run: |
-          npx cap sync android
-          if ($LASTEXITCODE -ne 0) { throw "Erro na sincronização" }
-
+      # 7. Configurar Android SDK
       - name: Configurar Android SDK
         uses: android-actions/setup-android@v3
         with:
@@ -78,17 +88,55 @@ jobs:
             platforms;android-35
             build-tools;35.0.0
 
-      - name: Gerar APK
+      # 8. Criar projeto Android
+      - name: Adicionar plataforma Android
+        shell: pwsh
+        run: |
+          npx cap add android
+
+          if (!(Test-Path "android/app/src/main")) {
+            throw "Projeto Android não foi criado"
+          }
+
+          New-Item -ItemType Directory -Force `
+            "android/app/src/main/assets" | Out-Null
+
+      # 9. Sincronizar
+      - name: Sincronizar Capacitor
+        shell: pwsh
+        run: |
+          npx cap sync android
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Falha na sincronização Android"
+          }
+
+      # 10. Conferir Java
+      - name: Verificar ambiente
+        shell: pwsh
+        run: |
+          java -version
+          node --version
+          npm --version
+
+      # 11. Compilar APK
+      - name: Compilar aplicativo
         shell: pwsh
         run: |
           cd android
-          .\gradlew.bat assembleDebug
-          if ($LASTEXITCODE -ne 0) { throw "Erro ao gerar APK" }
 
-      - name: Publicar APK
+          .\gradlew.bat assembleDebug
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Falha ao compilar APK"
+          }
+
+      # 12. Publicar APK
+      - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: TopazFlow-APK
+          name: TopazFlow-Android-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          retention-days: 14
           
